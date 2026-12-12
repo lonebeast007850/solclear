@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SolClear — Plain-English Solana Safety, Wallet Digest &amp; Pay</title>
+  <meta name="description" content="Plain-English Solana pre-swap safety check, wallet health digest, and pay-in-any-token Solana Pay QR checkout powered by CoinGecko API &amp; Solana Mainnet." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --violet: #6d28d9;
+      --violet-soft: #f5f3ff;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(16, 185, 129, 0.09), transparent 40%),
+        radial-gradient(circle at 88% 4%, rgba(109, 40, 217, 0.08), transparent 36%),
+        var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    .mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 0.88em; }
+    .num { font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .muted-xs { color: var(--muted); font-size: 12px; }
+
+    /* Nav */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(246, 248, 251, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+    }
+    .logo-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #059669 0%, #6d28d9 100%);
+      color: #fff;
+      font-weight: 800;
+      font-size: 15px;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25);
+    }
+    .brand-name { font-weight: 800; font-size: 17px; letter-spacing: -0.02em; }
+    .brand-tag { font-size: 11px; color: var(--muted); font-weight: 500; }
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--emerald-soft);
+      color: #047857;
+      border: 1px solid #a7f3d0;
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pulse {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+    }
+    .cg-top-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .cg-top-badge:hover { border-color: var(--emerald); color: var(--emerald); }
+    select, input {
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--ink);
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 9px 12px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    select:focus, input:focus {
+      border-color: var(--emerald);
+      box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
+    }
+    .btn-primary {
+      background: #0f172a;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 16px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.15s;
+    }
+    .btn-primary:hover { background: #1e293b; transform: translateY(-1px); }
+    .btn-secondary {
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-secondary:hover { border-color: #94a3b8; background: #f8fafc; }
+
+    /* Hero */
+    main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 64px; }
+    .hero { text-align: center; max-width: 720px; margin: 0 auto 24px; }
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 4.4vw, 40px);
+      line-height: 1.14;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+    }
+    .hero h1 span {
+      background: linear-gradient(90deg, #059669, #6d28d9);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p { margin: 0; color: #475569; font-size: 15.5px; }
+
+    /* Tabs */
+    .tab-bar {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      background: #e2e8f0;
+      padding: 5px;
+      border-radius: 14px;
+      max-width: 640px;
+      margin: 0 auto 24px;
+    }
+    .tab-btn {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      padding: 10px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+    }
+    .tab-btn.active {
+      background: #fff;
+      color: var(--ink);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Control Card */
+    .control-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: 0 6px 24px rgba(15, 23, 42, 0.04);
+      margin-bottom: 18px;
+    }
+    .search-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .search-row input { flex: 1; min-width: 240px; }
+    .pills-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    .pills-lbl { font-size: 12px; color: var(--muted); font-weight: 600; margin-right: 4px; }
+    .token-pill, .demo-chip {
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      color: #334155;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .token-pill:hover, .demo-chip:hover { border-color: var(--emerald); color: var(--emerald); background: var(--emerald-soft); }
+    .token-pill.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+
+    /* Verdict & Cards */
+    .verdict-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+    }
+    .verdict-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .tok-id { display: flex; align-items: center; gap: 13px; }
+    .tok-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1px solid var(--border);
+    }
+    .tok-icon.fallback {
+      background: var(--violet-soft);
+      color: var(--violet);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+    }
+    .tok-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tok-name-row h3 { margin: 0; font-size: 20px; font-weight: 800; }
+    .sym-chip {
+      background: #f1f5f9;
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .prog-chip {
+      background: var(--violet-soft);
+      color: var(--violet);
+      font-weight: 700;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .tok-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+    .score-pill {
+      padding: 10px 16px;
+      border-radius: 14px;
+      text-align: right;
+      min-width: 155px;
+    }
+    .score-safe { background: var(--emerald-soft); border: 1px solid #a7f3d0; color: #065f46; }
+    .score-caution { background: var(--amber-soft); border: 1px solid #fde68a; color: #92400e; }
+    .score-danger { background: var(--red-soft); border: 1px solid #fecaca; color: #991b1b; }
+    .score-num { font-size: 26px; font-weight: 800; line-height: 1; }
+    .score-num span { font-size: 13px; font-weight: 600; opacity: 0.7; }
+    .score-label { font-size: 12px; font-weight: 700; margin-top: 4px; }
+
+    .verdict-banner {
+      margin: 16px 0;
+      padding: 12px 15px;
+      border-radius: 12px;
+      font-size: 14px;
+    }
+    .banner-safe { background: var(--emerald-soft); border-left: 4px solid var(--emerald); color: #065f46; }
+    .banner-caution { background: var(--amber-soft); border-left: 4px solid var(--amber); color: #92400e; }
+    .banner-danger { background: var(--red-soft); border-left: 4px solid var(--red); color: #991b1b; }
+
+    .metrics-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .metric-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 15px;
+    }
+    .m-lbl { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 700; }
+    .m-val { font-size: 22px; font-weight: 800; margin-top: 4px; color: var(--ink); }
+    .m-sub { font-size: 12.5px; margin-top: 3px; font-weight: 600; color: var(--muted); }
+    .up { color: #059669 !important; }
+    .down { color: #dc2626 !important; }
+    .spark-svg { display: block; width: 100%; max-width: 240px; height: 54px; margin-top: 4px; }
+    .spark-empty { font-size: 12px; color: var(--muted); margin-top: 12px; }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 16px;
+    }
+    .panel-inner {
+      background: #fbfcfd;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .panel-inner h4 { margin: 0 0 10px; font-size: 14px; font-weight: 800; color: var(--ink); }
+    .plain-list { margin: 0; padding-left: 18px; color: #334155; font-size: 13.8px; }
+    .plain-list li { margin-bottom: 8px; }
+    .quick-calc {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px dashed #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: #334155;
+    }
+    .mini-input { width: 84px; padding: 5px 8px; font-weight: 700; }
+
+    .checks-list { display: flex; flex-direction: column; gap: 10px; }
+    .check-row { display: flex; align-items: flex-start; gap: 10px; }
+    .check-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 800;
+      margin-top: 1px;
+    }
+    .dot-pass { background: #d1fae5; color: #047857; }
+    .dot-warn { background: #fef3c7; color: #b45309; }
+    .dot-fail { background: #fee2e2; color: #b91c1c; }
+    .dot-info { background: #ede9fe; color: #6d28d9; }
+    .check-label { font-size: 13px; font-weight: 700; color: var(--ink); }
+    .check-detail { font-size: 12.2px; color: var(--muted); }
+
+    /* Wallet Digest */
+    .big-total { font-size: 32px; font-weight: 800; margin-top: 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .delta-badge { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+    .up-bg { background: var(--emerald-soft); color: #047857; }
+    .down-bg { background: var(--red-soft); color: #b91c1c; }
+    .risk-bar-wrap { margin: 16px 0; }
+    .risk-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: #334155; margin-bottom: 8px; }
+    .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; }
+    .s-stable { background: #10b981; }
+    .s-core { background: #7c3aed; }
+    .s-growth { background: #f59e0b; }
+    .risk-bar { height: 12px; border-radius: 999px; background: #e2e8f0; overflow: hidden; display: flex; }
+    .rb-seg { height: 100%; }
+    .table-wrap { overflow-x: auto; margin-top: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding: 9px 8px; border-bottom: 1px solid var(--border); }
+    td { padding: 11px 8px; border-bottom: 1px solid #f1f5f9; }
+    .hold-tok { display: flex; align-items: center; gap: 9px; }
+    .mini-icon { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; }
+    .mini-icon.fallback { background: #ede9fe; color: var(--violet); display: grid; place-items: center; font-size: 11px; font-weight: 800; }
+
+    /* Solana Pay */
+    .pay-form-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 0.7fr 0.6fr 1fr auto;
+      gap: 10px;
+      align-items: end;
+    }
+    .field label { display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 5px; }
+    .field input, .field select { width: 100%; }
+    .pay-card-live {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      display: grid;
+      grid-template-columns: 230px 1fr;
+      gap: 24px;
+      align-items: center;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+    }
+    .qr-col { text-align: center; background: #f8fafc; border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+    .qr-cap { font-size: 11.5px; color: var(--muted); font-weight: 600; margin-top: 6px; }
+    .badge-soft { display: inline-block; background: var(--emerald-soft); color: #047857; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+    .pay-big { font-size: 30px; font-weight: 800; margin-top: 8px; color: var(--ink); }
+    .pay-eq { font-size: 14px; color: #475569; margin-top: 3px; }
+    .pay-meta { margin: 14px 0; font-size: 13px; color: #334155; display: flex; flex-direction: column; gap: 5px; }
+    .uri-preview { font-size: 11.5px; background: #f1f5f9; padding: 2px 6px; border-radius: 5px; word-break: break-all; }
+    .pay-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    /* Footer & Attribution */
+    .card-foot {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .card-foot a { color: var(--emerald); text-decoration: none; font-weight: 600; }
+    .cg-attr { color: #0f172a !important; background: #f8fafc; border: 1px solid var(--border); padding: 4px 10px; border-radius: 999px; }
+
+    .ext-banner {
+      margin-top: 28px;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #f8fafc;
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .ext-banner h3 { margin: 0 0 4px; font-size: 17px; }
+    .ext-banner p { margin: 0; font-size: 13.5px; color: #cbd5e1; max-width: 640px; }
+    .ext-pill { background: #34d399; color: #064e3b; font-weight: 800; font-size: 12px; padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+
+    footer {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 18px 20px 40px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    footer a { color: var(--emerald); text-decoration: none; font-weight: 600; }
+
+    .loading-card, .error-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .error-card { border-color: #fecaca; background: var(--red-soft); color: #991b1b; }
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 3px solid #e2e8f0;
+      border-top-color: var(--emerald);
+      animation: spin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Modal & Toast */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      place-items: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal-box {
+      background: #fff;
+      border-radius: 16px;
+      padding: 22px;
+      width: 100%;
+      max-width: 460px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+    }
+    .modal-box h3 { margin: 0 0 6px; font-size: 18px; }
+    .modal-box .field { margin-top: 12px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 60;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 780px) {
+      header { position: static; }
+      .metrics-strip, .two-col, .pay-form-grid, .pay-card-live { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-inner">
+      <a href="./" class="brand">
+        <div class="logo-mark">SC</div>
+        <div>
+          <div class="brand-name">SolClear</div>
+          <div class="brand-tag">Plain-English Solana Companion</div>
+        </div>
+      </a>
+      <div class="nav-right">
+        <span class="live-pill"><span class="pulse"></span> Solana Mainnet</span>
+        <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener" class="cg-top-badge">Powered by CoinGecko API ↗</a>
+        <select id="currencySelect" aria-label="Display currency">
+          <option value="USD">$ USD</option>
+          <option value="INR">₹ INR</option>
+          <option value="EUR">€ EUR</option>
+          <option value="GBP">£ GBP</option>
+        </select>
+        <button id="openSettingsBtn" class="btn-secondary" title="Optional API Key &amp; Custom RPC">API Settings</button>
+        <button id="connectWalletBtn" class="btn-primary">Connect Phantom</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Understand any Solana token, wallet, or payment <span>in plain English.</span></h1>
+      <p>No scary DeFi charts or 10-tab dashboards. Check onchain token safety before you buy, see your real portfolio risk split, and pay friends in any Solana token via scannable QR.</p>
+    </section>
+
+    <div class="tab-bar" role="tablist">
+      <button class="tab-btn active" data-tab="check" role="tab">1. Before You Buy</button>
+      <button class="tab-btn" data-tab="wallet" role="tab">2. My Wallet Digest</button>
+      <button class="tab-btn" data-tab="pay" role="tab">3. Pay in Any Token</button>
+    </div>
+
+    <!-- TAB 1: PRE-SWAP SAFETY CHECK -->
+    <section id="panel-check" class="tab-panel active">
+      <div class="control-card">
+        <form id="tokenCheckForm" class="search-row">
+          <input id="mintSearchInput" type="text" placeholder="Paste any Solana token mint address (or click a popular token below)..." autocomplete="off" />
+          <button type="submit" class="btn-primary">Check Safety →</button>
+        </form>
+        <div class="pills-row">
+          <span class="pills-lbl">Popular Solana tokens:</span>
+          <div id="quickTokenPills" style="display:flex;gap:7px;flex-wrap:wrap;"></div>
+        </div>
+      </div>
+      <div id="checkResult"></div>
+    </section>
+
+    <!-- TAB 2: WALLET HEALTH DIGEST -->
+    <section id="panel-wallet" class="tab-panel">
+      <div class="control-card">
+        <form id="walletForm" class="search-row">
+          <input id="walletInput" type="text" placeholder="Paste any public Solana wallet address (or connect Phantom above)..." autocomplete="off" />
+          <button type="submit" class="btn-primary">Analyze Wallet →</button>
+        </form>
+        <div class="pills-row">
+          <span class="pills-lbl">No wallet handy? Try live Mainnet wallets:</span>
+          <div id="demoWalletButtons" style="display:flex;gap:7px;flex-wrap:wrap;"></div>
+        </div>
+      </div>
+      <div id="walletResult"></div>
+    </section>
+
+    <!-- TAB 3: PAY IN ANY TOKEN (SOLANA PAY CHECKOUT) -->
+    <section id="panel-pay" class="tab-panel">
+      <div class="control-card">
+        <form id="payForm" class="pay-form-grid">
+          <div class="field">
+            <label for="payRecipient">Recipient Solana Wallet</label>
+            <input id="payRecipient" type="text" placeholder="Paste recipient Solana address..." />
+          </div>
+          <div class="field">
+            <label for="payAmountUsd">Amount (USD)</label>
+            <input id="payAmountUsd" type="number" min="0.01" step="0.01" value="25.00" class="num" />
+          </div>
+          <div class="field">
+            <label for="payTokenSelect">Pay Using</label>
+            <select id="payTokenSelect"></select>
+          </div>
+          <div class="field">
+            <label for="payMemo">Payment Note</label>
+            <input id="payMemo" type="text" value="Coffee &amp; Lunch Split" />
+          </div>
+          <button type="submit" class="btn-primary">Generate QR</button>
+        </form>
+      </div>
+      <div id="payPreviewBox"></div>
+    </section>
+
+    <section class="ext-banner">
+      <div>
+        <h3>Includes Companion Chrome Extension (MV3)</h3>
+        <p>Load the included <code>extension/</code> folder in Chrome to get instant 1-click Plain-English CoinGecko + Solana Onchain safety checks right while browsing Solscan, Birdeye, Jupiter, or Pump.fun.</p>
+      </div>
+      <span class="ext-pill">100% Local · Zero Tracking</span>
+    </section>
+  </main>
+
+  <footer>
+    <div>Built for everyday Solana users · Open-source MIT · Zero API keys committed</div>
+    <div>Market prices, 24h volume &amp; 7d sparklines powered by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a></div>
+  </footer>
+
+  <!-- Optional Local Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3>Optional API &amp; RPC Settings</h3>
+      <p class="muted" style="margin-top:0;">SolClear works out of the box with CoinGecko Public API &amp; Solana Mainnet RPC. Optionally supply your own CoinGecko Demo/Analyst key or custom RPC (stored locally in your browser only).</p>
+      <form id="settingsForm">
+        <div class="field">
+          <label for="cgKeyInput">CoinGecko API Key (Optional)</label>
+          <input id="cgKeyInput" type="password" placeholder="CG-..." autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="cgTierSelect">CoinGecko Plan Tier</label>
+          <select id="cgTierSelect">
+            <option value="demo">Demo / Free Public API (api.coingecko.com)</option>
+            <option value="pro">Analyst / Pro API (pro-api.coingecko.com)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rpcUrlInput">Solana Mainnet RPC URL</label>
+          <input id="rpcUrlInput" type="url" placeholder="https://solana-rpc.publicnode.com" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="closeSettingsBtn" class="btn-secondary">Cancel</button>
+          <button type="submit" class="btn-primary">Save Locally</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <script src="./app.bundle.js"></script>
+</body>
+</html>

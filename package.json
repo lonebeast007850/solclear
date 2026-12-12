@@ -1,0 +1,19 @@
+{
+  "name": "solclear",
+  "version": "1.0.0",
+  "description": "SolClear — Plain-English Solana Pre-Swap Safety Check, Wallet Health Digest & Pay-in-Any-Token Solana Pay Checkout powered by CoinGecko API & Solana Mainnet RPC.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/serve.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@solana/web3.js": "^1.95.8",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
+  },
+  "license": "MIT"
+}

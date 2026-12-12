@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>SolClear Extension</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 360px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 14px;
+    }
+    .hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; }
+    .mark {
+      width: 26px; height: 26px; border-radius: 7px;
+      background: linear-gradient(135deg, #059669, #6d28d9);
+      color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 800;
+    }
+    .live { font-size: 10.5px; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 999px; font-weight: 700; }
+    form { display: flex; gap: 6px; margin-bottom: 8px; }
+    input {
+      flex: 1; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 8px;
+      font-size: 12px; outline: none;
+    }
+    button {
+      background: #0f172a; color: #fff; border: none; border-radius: 8px;
+      padding: 7px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .pills { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 10px; }
+    .pill {
+      background: #e2e8f0; color: #1e293b; border: none; border-radius: 999px;
+      padding: 3px 9px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .card {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+    }
+    .top-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .score { padding: 5px 10px; border-radius: 10px; font-weight: 800; font-size: 15px; text-align: right; }
+    .safe { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .caution { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+    .danger { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .price-row { display: flex; justify-content: space-between; font-size: 12.5px; margin: 8px 0; padding: 7px 9px; background: #f8fafc; border-radius: 8px; }
+    ul { margin: 6px 0 0; padding-left: 16px; font-size: 11.8px; color: #334155; }
+    li { margin-bottom: 5px; line-height: 1.38; }
+    .foot { margin-top: 10px; font-size: 10.5px; color: #64748b; display: flex; justify-content: space-between; }
+    .foot a { color: #059669; text-decoration: none; font-weight: 700; }
+    .note { font-size: 11px; color: #6d28d9; font-weight: 600; margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div class="brand"><span class="mark">SC</span> SolClear</div>
+    <span class="live">Solana Mainnet</span>
+  </div>
+  <div id="autoDetectNote" class="note" style="display:none;"></div>
+  <form id="extForm">
+    <input id="extMintInput" type="text" placeholder="Paste Solana mint address..." />
+    <button type="submit">Check</button>
+  </form>
+  <div class="pills" id="extPills"></div>
+  <div id="extResult" class="card">Loading live Solana &amp; CoinGecko check…</div>
+  <div class="foot">
+    <span>SolClear MV3</span>
+    <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Powered by CoinGecko API ↗</a>
+  </div>
+  <script src="./popup.bundle.js"></script>
+</body>
+</html>
