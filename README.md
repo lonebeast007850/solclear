@@ -3,7 +3,7 @@
 > **Built for the CoinGecko × Superteam Long Tail Solana Hackathon — Consumer Apps Track (Dec 2026)**  
 > Understand any Solana token, wallet, or payment in plain English — zero DeFi jargon, zero 10-tab dashboards, zero tracking.
 
-- **Live Web App:** https://solclear.onrender.com *(deployed as a fast static web app — works end-to-end out of the box!)*
+- **Live Web App:** https://solclear-dupn.onrender.com *(deployed as a fast static web app on Render — works end-to-end out of the box!)*
 - **Companion Browser Extension:** Manifest V3 Chrome Extension included in [`extension/`](./extension/) (auto-detects Solana mints on Solscan, Birdeye, Jupiter, Raydium, and Pump.fun)
 - **Built During Hackathon Window:** Created from scratch on December 12, 2026.
 
