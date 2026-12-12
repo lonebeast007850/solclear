@@ -4,6 +4,7 @@
 > Understand any Solana token, wallet, or payment in plain English — zero DeFi jargon, zero 10-tab dashboards, zero tracking.
 
 - **Live Web App:** https://solclear-dupn.onrender.com *(deployed as a fast static web app on Render — works end-to-end out of the box!)*
+- **Demo Video (1:33 Live Walkthrough):** https://x.com/lonebeast00007/status/2131710823596978402
 - **Companion Browser Extension:** Manifest V3 Chrome Extension included in [`extension/`](./extension/) (auto-detects Solana mints on Solscan, Birdeye, Jupiter, Raydium, and Pump.fun)
 - **Built During Hackathon Window:** Created from scratch on December 12, 2026.
 
