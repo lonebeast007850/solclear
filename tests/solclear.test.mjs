@@ -8,8 +8,10 @@ import {
   isValidSolanaAddress,
 } from '../src/core/solanaRpc.js';
 import {
+  buildShareableAppUrl,
   buildSolanaPayRequest,
   buildWalletDigest,
+  computeSevenDayBacktest,
   extractMintFromUrl,
   scoreTokenClarity,
 } from '../src/core/solclearEngine.js';
@@ -114,6 +116,26 @@ test('Solana address validation, ATA derivation, and extension URL extraction wo
     extractMintFromUrl('https://jup.ag/swap/SOL-DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'),
     'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
   );
+});
+
+test('7-day CoinGecko sparkline backtest and shareable deep-link builder work cleanly', () => {
+  const bt = computeSevenDayBacktest([100, 105, 112], 100);
+  assert.equal(bt.endUsd, 112);
+  assert.equal(bt.diffUsd, 12);
+  assert.equal(bt.pct, 12);
+  assert.equal(computeSevenDayBacktest([], 100), null);
+
+  const link = buildShareableAppUrl('https://solclear.onrender.com/?old=1', {
+    tab: 'pay',
+    to: DEMO_WALLETS[0].address,
+    usd: 25,
+    token: 'JUP',
+    note: 'Coffee',
+  });
+  assert.ok(link.includes('tab=pay'));
+  assert.ok(link.includes('usd=25'));
+  assert.ok(link.includes('token=JUP'));
+  assert.ok(!link.includes('old=1'));
 });
 
 test('LIVE integration: CoinGecko API + Solana Mainnet RPC return live JUP mint & wallet balances', async () => {

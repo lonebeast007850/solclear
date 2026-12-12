@@ -6,10 +6,17 @@ import {
   fetchDisplayFxRates,
   fetchSolanaMarkets,
 } from '../core/coingecko.js';
-import { fetchWalletBalancesOnchain, inspectMintOnchain, isValidSolanaAddress } from '../core/solanaRpc.js';
 import {
+  fetchRecentWalletActivity,
+  fetchWalletBalancesOnchain,
+  inspectMintOnchain,
+  isValidSolanaAddress,
+} from '../core/solanaRpc.js';
+import {
+  buildShareableAppUrl,
   buildSolanaPayRequest,
   buildWalletDigest,
+  computeSevenDayBacktest,
   formatCompactUsd,
   formatMoney,
   scoreTokenClarity,
@@ -179,6 +186,10 @@ async function runTokenCheck(mintOrSymbol) {
       .join('');
 
     const bulletsHtml = verdict.bullets.map((b) => `<li>${esc(b)}</li>`).join('');
+    const backtest7d = computeSevenDayBacktest(market?.sparkline7d, 100);
+    const backtestLine = backtest7d
+      ? `<div class="backtest-note"><strong>7-Day CoinGecko Reality Check:</strong> $100 put into ${esc(tokenMeta.symbol)} 7 days ago would be worth <strong class="num ${backtest7d.diffUsd >= 0 ? 'up' : 'down'}">${formatMoney(backtest7d.endUsd, state.currency, state.fxRates)}</strong> today (${backtest7d.pct >= 0 ? '+' : ''}${backtest7d.pct.toFixed(1)}%).</div>`
+      : '';
 
     resultBox.innerHTML = `
       <div class="verdict-card">
@@ -226,6 +237,7 @@ async function runTokenCheck(mintOrSymbol) {
           <div class="panel-inner">
             <h4>What This Means For You</h4>
             <ul class="plain-list">${bulletsHtml}</ul>
+            ${backtestLine}
             ${
               market?.priceUsd > 0
                 ? `<div class="quick-calc">
@@ -243,10 +255,16 @@ async function runTokenCheck(mintOrSymbol) {
         </div>
 
         <div class="card-foot">
-          <span>Verified live on Solana Mainnet RPC · <a href="https://solscan.io/token/${esc(mint)}" target="_blank" rel="noopener">View on Solscan ↗</a></span>
+          <span>Verified live on Solana Mainnet RPC · <a href="https://solscan.io/token/${esc(mint)}" target="_blank" rel="noopener">View on Solscan ↗</a> · <button type="button" id="copyCheckLinkBtn" class="link-btn">Copy Shareable Check Link</button></span>
           <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener" class="cg-attr">Market data powered by <strong>CoinGecko API</strong> ↗</a>
         </div>
       </div>`;
+
+    document.getElementById('copyCheckLinkBtn')?.addEventListener('click', async () => {
+      const shareUrl = buildShareableAppUrl(window.location.href, { tab: 'check', mint });
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('Shareable token safety link copied!');
+    });
 
     const inlineInput = document.getElementById('inlineCalcUsd');
     if (inlineInput && market?.priceUsd > 0) {
@@ -283,9 +301,10 @@ async function runWalletDigest(address) {
     </div>`;
 
   try {
-    const [markets, chainData] = await Promise.all([
+    const [markets, chainData, recentTxs] = await Promise.all([
       ensureMarkets(),
       fetchWalletBalancesOnchain(cleanAddr, state.settings.rpcUrl),
+      fetchRecentWalletActivity(cleanAddr, state.settings.rpcUrl, 5),
     ]);
 
     const digest = buildWalletDigest({
@@ -364,11 +383,33 @@ async function runWalletDigest(address) {
           </table>
         </div>
 
+        ${
+          recentTxs.length > 0
+            ? `<div class="recent-txs">
+                <div class="m-lbl" style="margin-bottom:6px;">Latest Verified Solana Mainnet Transactions (${recentTxs.length})</div>
+                <div class="tx-chips">
+                  ${recentTxs
+                    .map(
+                      (tx) =>
+                        `<a href="https://solscan.io/tx/${esc(tx.signature)}" target="_blank" rel="noopener" class="tx-chip">${tx.ok ? '✓' : '!'} <span class="mono">${esc(tx.signature.slice(0, 6))}…${esc(tx.signature.slice(-4))}</span>${tx.blockTime ? ` · ${esc(tx.blockTime.slice(0, 10))}` : ''} ↗</a>`
+                    )
+                    .join('')}
+                </div>
+              </div>`
+            : ''
+        }
+
         <div class="card-foot">
-          <span>Solana Mainnet Slot #${chainData.slot ? chainData.slot.toLocaleString('en-US') : 'Live'} · <a href="https://solscan.io/account/${esc(digest.owner)}" target="_blank" rel="noopener">Inspect on Solscan ↗</a></span>
+          <span>Solana Mainnet Slot #${chainData.slot ? chainData.slot.toLocaleString('en-US') : 'Live'} · <a href="https://solscan.io/account/${esc(digest.owner)}" target="_blank" rel="noopener">Inspect on Solscan ↗</a> · <button type="button" id="copyWalletLinkBtn" class="link-btn">Share Wallet View</button></span>
           <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener" class="cg-attr">Valuations powered by <strong>CoinGecko API</strong> ↗</a>
         </div>
       </div>`;
+
+    document.getElementById('copyWalletLinkBtn')?.addEventListener('click', async () => {
+      const shareUrl = buildShareableAppUrl(window.location.href, { tab: 'wallet', addr: digest.owner });
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('Shareable wallet digest link copied!');
+    });
 
     document.getElementById('copyDigestBtn')?.addEventListener('click', async () => {
       await navigator.clipboard.writeText(digest.shareText);
@@ -424,9 +465,10 @@ async function updateSolanaPayPreview() {
           </div>
           <div class="pay-actions">
             <button id="copyPayUriBtn" class="btn-secondary">Copy Solana Pay URI</button>
+            <button id="copyPayLinkBtn" class="btn-secondary">Share Invoice Link</button>
             ${
               token.isNative
-                ? `<button id="sendPhantomSolBtn" class="btn-primary">Pay ${esc(req.tokenAmountStr)} SOL via Phantom</button>`
+                ? `<button id="sendPhantomSolBtn" class="btn-primary">Pay ${esc(req.tokenAmountStr)} SOL via Wallet</button>`
                 : `<a href="${esc(req.uri)}" class="btn-primary" style="text-decoration:none;">Open in Solana Wallet ↗</a>`
             }
           </div>
@@ -448,7 +490,19 @@ async function updateSolanaPayPreview() {
 
     document.getElementById('copyPayUriBtn')?.addEventListener('click', async () => {
       await navigator.clipboard.writeText(req.uri);
-      showToast('Solana Pay link copied!');
+      showToast('Solana Pay URI copied!');
+    });
+
+    document.getElementById('copyPayLinkBtn')?.addEventListener('click', async () => {
+      const shareUrl = buildShareableAppUrl(window.location.href, {
+        tab: 'pay',
+        to: req.recipient,
+        usd: req.amountUsd,
+        token: req.tokenSymbol,
+        note: memo,
+      });
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('Shareable SolClear invoice link copied!');
     });
 
     document.getElementById('sendPhantomSolBtn')?.addEventListener('click', async () => {
@@ -459,15 +513,24 @@ async function updateSolanaPayPreview() {
   }
 }
 
+function getDetectedSolanaProvider() {
+  if (window.phantom?.solana?.isPhantom) return { name: 'Phantom', provider: window.phantom.solana };
+  if (window.solflare?.isSolflare) return { name: 'Solflare', provider: window.solflare };
+  if (window.backpack?.solana) return { name: 'Backpack', provider: window.backpack.solana };
+  if (window.solana) return { name: 'Solana Wallet', provider: window.solana };
+  return null;
+}
+
 async function executePhantomSolPayment(req) {
-  const provider = window.solana || window.phantom?.solana;
-  if (!provider || !provider.isPhantom) {
-    showToast('No Phantom wallet detected — scan the Solana Pay QR on mobile!');
+  const detected = getDetectedSolanaProvider();
+  if (!detected) {
+    showToast('No browser wallet detected — scan the Solana Pay QR on Phantom/Solflare mobile!');
     return;
   }
+  const { provider, name } = detected;
   try {
     const resp = await provider.connect();
-    const fromPubkey = new PublicKey(resp.publicKey.toString());
+    const fromPubkey = new PublicKey((resp?.publicKey || provider.publicKey).toString());
     const toPubkey = new PublicKey(req.recipient);
     const connection = new Connection(state.settings.rpcUrl || DEFAULT_RPC_URL, 'confirmed');
     const { blockhash } = await connection.getLatestBlockhash('confirmed');
@@ -479,22 +542,23 @@ async function executePhantomSolPayment(req) {
       })
     );
     const signed = await provider.signAndSendTransaction(tx);
-    showToast(`Transaction submitted! Sig: ${signed.signature.slice(0, 10)}…`);
+    const sig = typeof signed === 'string' ? signed : signed?.signature || '';
+    showToast(`Sent via ${name}! Sig: ${sig.slice(0, 10)}…`);
   } catch (err) {
     showToast(`Wallet cancelled or failed: ${err.message}`);
   }
 }
 
 async function connectBrowserWallet() {
-  const provider = window.solana || window.phantom?.solana;
-  if (!provider) {
-    showToast('Phantom/Solflare not detected — try pasting any public Solana address or click Demo Wallet!');
+  const detected = getDetectedSolanaProvider();
+  if (!detected) {
+    showToast('Phantom/Solflare/Backpack not detected — paste any Solana address or click Demo Wallet!');
     switchTab('wallet');
     return;
   }
   try {
-    const res = await provider.connect();
-    const addr = res.publicKey.toString();
+    const res = await detected.provider.connect();
+    const addr = (res?.publicKey || detected.provider.publicKey).toString();
     state.connectedWallet = addr;
     const btn = document.getElementById('connectWalletBtn');
     if (btn) btn.textContent = `${addr.slice(0, 4)}…${addr.slice(-4)} ✓`;
@@ -502,7 +566,7 @@ async function connectBrowserWallet() {
     if (walletInput) walletInput.value = addr;
     const payRecipient = document.getElementById('payRecipient');
     if (payRecipient) payRecipient.value = addr;
-    showToast('Solana wallet connected!');
+    showToast(`${detected.name} connected!`);
     switchTab('wallet');
     await runWalletDigest(addr);
   } catch (err) {
@@ -635,14 +699,28 @@ async function bootstrap() {
     updateSolanaPayPreview();
   });
 
-  // Pre-fill defaults for instant judge delight
-  document.getElementById('walletInput').value = DEMO_WALLETS[0].address;
-  document.getElementById('payRecipient').value = DEMO_WALLETS[0].address;
-  document.getElementById('mintSearchInput').value = state.selectedToken.mint;
+  // Honor deep-link URL params (?tab=check&mint=... | ?tab=wallet&addr=... | ?tab=pay&to=...&usd=...&token=...&note=...)
+  const qp = new URLSearchParams(window.location.search);
+  const initialTab = qp.get('tab');
+  const qpMint = qp.get('mint');
+  const qpAddr = qp.get('addr');
+  const qpTo = qp.get('to');
+  const qpUsd = qp.get('usd');
+  const qpToken = qp.get('token');
+  const qpNote = qp.get('note');
 
-  // Run initial live JUP check immediately on boot (or honor ?tab=wallet / ?tab=pay deep-link)
-  const initialTab = new URLSearchParams(window.location.search).get('tab');
-  await runTokenCheck(state.selectedToken.mint);
+  document.getElementById('walletInput').value = qpAddr && isValidSolanaAddress(qpAddr) ? qpAddr : DEMO_WALLETS[0].address;
+  document.getElementById('payRecipient').value = qpTo && isValidSolanaAddress(qpTo) ? qpTo : DEMO_WALLETS[0].address;
+  if (qpUsd && Number(qpUsd) > 0) document.getElementById('payAmountUsd').value = Number(qpUsd).toFixed(2);
+  if (qpToken && SOLANA_TOKENS.some((t) => t.symbol === qpToken.toUpperCase())) {
+    document.getElementById('payTokenSelect').value = qpToken.toUpperCase();
+  }
+  if (qpNote) document.getElementById('payMemo').value = qpNote;
+
+  const bootMint = qpMint || state.selectedToken.mint;
+  document.getElementById('mintSearchInput').value = bootMint;
+
+  await runTokenCheck(bootMint);
   if (initialTab === 'wallet' || initialTab === 'pay') {
     switchTab(initialTab);
   }

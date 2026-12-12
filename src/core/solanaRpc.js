@@ -155,3 +155,24 @@ export async function fetchWalletBalancesOnchain(ownerAddress, rpcUrl = DEFAULT_
     balances,
   };
 }
+
+/**
+ * Fetches the 5 most recent confirmed Solana Mainnet transaction signatures for a wallet
+ * (lightweight non-indexed RPC lookup to show live recent onchain activity).
+ */
+export async function fetchRecentWalletActivity(ownerAddress, rpcUrl = DEFAULT_RPC_URL, limit = 5, fetchImpl = fetch) {
+  const owner = String(ownerAddress || '').trim();
+  if (!isValidSolanaAddress(owner)) return [];
+  try {
+    const sigs = await rpcCall(rpcUrl, 'getSignaturesForAddress', [owner, { limit }], fetchImpl);
+    if (!Array.isArray(sigs)) return [];
+    return sigs.map((s) => ({
+      signature: s.signature,
+      blockTime: s.blockTime ? new Date(s.blockTime * 1000).toISOString() : null,
+      ok: !s.err,
+      slot: s.slot,
+    }));
+  } catch {
+    return [];
+  }
+}

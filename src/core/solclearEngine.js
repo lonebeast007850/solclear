@@ -1,6 +1,28 @@
 import { isValidSolanaAddress } from './solanaRpc.js';
 import { findKnownTokenByMint } from './tokens.js';
 
+export function computeSevenDayBacktest(sparkline7d, investedUsd = 100) {
+  if (!Array.isArray(sparkline7d) || sparkline7d.length < 2) return null;
+  const start = Number(sparkline7d[0]);
+  const end = Number(sparkline7d[sparkline7d.length - 1]);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start <= 0) return null;
+  const endUsd = (investedUsd * end) / start;
+  const diffUsd = endUsd - investedUsd;
+  const pct = ((end - start) / start) * 100;
+  return { investedUsd, endUsd, diffUsd, pct };
+}
+
+export function buildShareableAppUrl(baseUrl, params) {
+  const u = new URL(baseUrl);
+  u.search = '';
+  for (const [k, v] of Object.entries(params || {})) {
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      u.searchParams.set(k, String(v).trim());
+    }
+  }
+  return u.toString();
+}
+
 export function formatMoney(amountUsd, currency = 'USD', fxRates = { USD: 1, INR: 85, EUR: 0.92, GBP: 0.79 }) {
   const rate = fxRates[currency] || 1;
   const val = Number(amountUsd || 0) * rate;
