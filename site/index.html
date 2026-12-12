@@ -582,6 +582,48 @@
     }
     #toast.show { opacity: 1; transform: translateY(0); }
 
+    .card-action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      align-items: center;
+    }
+    .exit-reality-box {
+      margin-top: 10px;
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 13px;
+      line-height: 1.45;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+    }
+    .exit-reality-box.exit-safe { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+    .exit-reality-box.exit-caution { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+    .exit-reality-box.exit-danger { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .lt-pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid #ddd6fe;
+      background: #f5f3ff;
+      color: #5b21b6;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .lt-pill:hover, .lt-pill.active {
+      background: #4f46e5;
+      border-color: #4f46e5;
+      color: #fff;
+    }
+    #memoStatusLine {
+      margin-top: 8px;
+      font-size: 12.5px;
+      color: #047857;
+      font-weight: 600;
+    }
+
     @media (max-width: 780px) {
       header { position: static; }
       .metrics-strip, .two-col, .pay-form-grid, .pay-card-live { grid-template-columns: 1fr; }
@@ -635,6 +677,10 @@
         <div class="pills-row">
           <span class="pills-lbl">Popular Solana tokens:</span>
           <div id="quickTokenPills" style="display:flex;gap:7px;flex-wrap:wrap;"></div>
+        </div>
+        <div class="pills-row" id="trendingLongTailRow" style="display:none;margin-top:8px;">
+          <span class="pills-lbl">Live Long-Tail (CoinGecko Onchain):</span>
+          <div id="trendingLongTailPills" style="display:flex;gap:7px;flex-wrap:wrap;"></div>
         </div>
       </div>
       <div id="checkResult"></div>

@@ -1,10 +1,19 @@
-import { Connection, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction } from '@solana/web3.js';
+import {
+  Connection,
+  LAMPORTS_PER_SOL,
+  PublicKey,
+  SystemProgram,
+  Transaction,
+  TransactionInstruction,
+} from '@solana/web3.js';
 import QRCode from 'qrcode';
 import {
   clearCoinGeckoCache,
   fetchCustomSolanaTokenMarket,
   fetchDisplayFxRates,
   fetchSolanaMarkets,
+  fetchSolanaOnchainPool,
+  fetchTrendingLongTailPools,
 } from '../core/coingecko.js';
 import {
   fetchRecentWalletActivity,
@@ -17,11 +26,15 @@ import {
   buildSolanaPayRequest,
   buildWalletDigest,
   computeSevenDayBacktest,
+  estimateExitCashReality,
   formatCompactUsd,
   formatMoney,
   scoreTokenClarity,
 } from '../core/solclearEngine.js';
 import { DEFAULT_RPC_URL, DEMO_WALLETS, SOLANA_TOKENS, findKnownTokenByMint } from '../core/tokens.js';
+import { downloadTokenSafetyCard, downloadWalletHealthCard } from './shareCard.js';
+
+const SOLANA_MEMO_PROGRAM_ID = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
 
 const STORAGE_KEY = 'solclear_settings_v1';
 
@@ -146,29 +159,50 @@ async function runTokenCheck(mintOrSymbol) {
       throw new Error('Please paste a valid Solana token address (Base58) or pick one of the popular tokens above.');
     }
 
-    const [onchain, customMarket] = await Promise.all([
+    const [onchain, customMarket, pool] = await Promise.all([
       inspectMintOnchain(mint, state.settings.rpcUrl),
       known ? Promise.resolve(markets.byMint[known.mint] || null) : fetchCustomSolanaTokenMarket(mint, state.settings),
+      fetchSolanaOnchainPool(mint),
     ]);
 
-    const market = customMarket;
+    const market = customMarket || (pool?.priceUsd
+      ? {
+          id: mint,
+          symbol: pool.symbol || 'SPL',
+          name: pool.name || `Solana Token (${mint.slice(0, 4)}…${mint.slice(-4)})`,
+          image: pool.image || '',
+          priceUsd: pool.priceUsd,
+          marketCapUsd: pool.marketCapUsd || pool.fdvUsd || 0,
+          volume24hUsd: pool.volume24hUsd || pool.topPool?.volume24hUsd || 0,
+          change24hPct: pool.change24hPct || 0,
+          change7dPct: null,
+          athChangePct: null,
+          sparkline7d: [],
+        }
+      : null);
+
     const tokenMeta = known || {
-      symbol: market?.symbol || 'SPL',
-      name: market?.name || `Solana Token (${mint.slice(0, 4)}…${mint.slice(-4)})`,
+      symbol: market?.symbol || pool?.symbol || 'SPL',
+      name: market?.name || pool?.name || `Solana Token (${mint.slice(0, 4)}…${mint.slice(-4)})`,
       mint,
       decimals: onchain.decimals ?? 6,
-      tagline: onchain.program || 'SPL Token on Solana',
+      tagline: pool?.topPool?.dex
+        ? `Long-Tail SPL Token · Active on ${pool.topPool.dex}`
+        : onchain.program || 'SPL Token on Solana',
     };
     state.selectedToken = tokenMeta;
 
-    const verdict = scoreTokenClarity({ tokenMeta, market, onchain });
+    const verdict = scoreTokenClarity({ tokenMeta, market, onchain, pool });
+    const exitReality = pool?.topPool?.reserveUsd
+      ? estimateExitCashReality(500, pool.topPool.reserveUsd)
+      : null;
     const change24h = market?.change24hPct ?? 0;
     const isUp = change24h >= 0;
     const usdAmt = Number(document.getElementById('checkUsdInput')?.value || state.checkUsdInput || 100);
     const estTokens = market?.priceUsd > 0 ? usdAmt / market.priceUsd : 0;
 
-    // Highlight active quick pill
-    document.querySelectorAll('.token-pill').forEach((btn) => {
+    // Highlight active quick or long-tail pill
+    document.querySelectorAll('.token-pill, .lt-pill').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.mint === mint);
     });
 
@@ -189,6 +223,12 @@ async function runTokenCheck(mintOrSymbol) {
     const backtest7d = computeSevenDayBacktest(market?.sparkline7d, 100);
     const backtestLine = backtest7d
       ? `<div class="backtest-note"><strong>7-Day CoinGecko Reality Check:</strong> $100 put into ${esc(tokenMeta.symbol)} 7 days ago would be worth <strong class="num ${backtest7d.diffUsd >= 0 ? 'up' : 'down'}">${formatMoney(backtest7d.endUsd, state.currency, state.fxRates)}</strong> today (${backtest7d.pct >= 0 ? '+' : ''}${backtest7d.pct.toFixed(1)}%).</div>`
+      : '';
+    const exitRealityHtml = exitReality
+      ? `<div class="exit-reality-box exit-${exitReality.level}">
+          <strong>Real Cash-Out Reality Check (CoinGecko Onchain):</strong> ${esc(exitReality.summary)}
+          ${pool?.topPool?.poolUrl ? ` <a href="${esc(pool.topPool.poolUrl)}" target="_blank" rel="noopener" style="font-weight:700;text-decoration:underline;">Inspect Pool ↗</a>` : ''}
+        </div>`
       : '';
 
     resultBox.innerHTML = `
@@ -238,6 +278,7 @@ async function runTokenCheck(mintOrSymbol) {
             <h4>What This Means For You</h4>
             <ul class="plain-list">${bulletsHtml}</ul>
             ${backtestLine}
+            ${exitRealityHtml}
             ${
               market?.priceUsd > 0
                 ? `<div class="quick-calc">
@@ -247,6 +288,11 @@ async function runTokenCheck(mintOrSymbol) {
                   </div>`
                 : ''
             }
+            <div class="card-action-row">
+              <button type="button" id="downloadTokenCardBtn" class="btn-secondary">Download Share Card (PNG)</button>
+              <button type="button" id="stampMemoProofBtn" class="btn-secondary" title="Write an immutable safety check receipt on Solana Mainnet via the Memo Program">Stamp Proof Onchain (Solana Memo)</button>
+            </div>
+            <div id="memoStatusLine" style="display:none;"></div>
           </div>
           <div class="panel-inner">
             <h4>Live Solana Onchain + CoinGecko Checks</h4>
@@ -264,6 +310,24 @@ async function runTokenCheck(mintOrSymbol) {
       const shareUrl = buildShareableAppUrl(window.location.href, { tab: 'check', mint });
       await navigator.clipboard.writeText(shareUrl);
       showToast('Shareable token safety link copied!');
+    });
+
+    document.getElementById('downloadTokenCardBtn')?.addEventListener('click', () => {
+      downloadTokenSafetyCard({
+        tokenMeta,
+        mint,
+        verdict,
+        market,
+        pool,
+        exitReality,
+        currency: state.currency,
+        fxRates: state.fxRates,
+      });
+      showToast(`Downloaded ${tokenMeta.symbol} visual safety card (PNG)!`);
+    });
+
+    document.getElementById('stampMemoProofBtn')?.addEventListener('click', () => {
+      stampSafetyProofOnchain({ tokenMeta, mint, verdict, onchain, pool });
     });
 
     const inlineInput = document.getElementById('inlineCalcUsd');
@@ -348,7 +412,10 @@ async function runWalletDigest(address) {
               <span class="delta-badge ${isUp ? 'up-bg' : 'down-bg'}">${isUp ? '▲' : '▼'} ${Math.abs(digest.weighted24hPct).toFixed(2)}% (24h)</span>
             </div>
           </div>
-          <button id="copyDigestBtn" class="btn-secondary">Copy Weekly Digest</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="downloadWalletCardBtn" class="btn-secondary">Download Card (PNG)</button>
+            <button id="copyDigestBtn" class="btn-secondary">Copy Weekly Digest</button>
+          </div>
         </div>
 
         <div class="verdict-banner banner-safe" style="margin-top:12px;">
@@ -409,6 +476,16 @@ async function runWalletDigest(address) {
       const shareUrl = buildShareableAppUrl(window.location.href, { tab: 'wallet', addr: digest.owner });
       await navigator.clipboard.writeText(shareUrl);
       showToast('Shareable wallet digest link copied!');
+    });
+
+    document.getElementById('downloadWalletCardBtn')?.addEventListener('click', () => {
+      downloadWalletHealthCard({
+        address: digest.owner,
+        digest,
+        currency: state.currency,
+        fxRates: state.fxRates,
+      });
+      showToast('Downloaded visual Wallet Health Card (PNG)!');
     });
 
     document.getElementById('copyDigestBtn')?.addEventListener('click', async () => {
@@ -546,6 +623,42 @@ async function executePhantomSolPayment(req) {
     showToast(`Sent via ${name}! Sig: ${sig.slice(0, 10)}…`);
   } catch (err) {
     showToast(`Wallet cancelled or failed: ${err.message}`);
+  }
+}
+
+async function stampSafetyProofOnchain({ tokenMeta, mint, verdict, onchain, pool }) {
+  const detected = getDetectedSolanaProvider();
+  const statusEl = document.getElementById('memoStatusLine');
+  if (!detected) {
+    showToast('Connect Phantom, Solflare, or Backpack wallet to stamp an immutable Solana Mainnet Memo proof!');
+    return;
+  }
+  const { provider, name } = detected;
+  try {
+    const resp = await provider.connect();
+    const payer = new PublicKey((resp?.publicKey || provider.publicKey).toString());
+    const mintFlag = onchain?.mintAuthority ? 'ActiveMint' : 'MintRevoked';
+    const poolStr = pool?.topPool?.reserveUsd ? formatCompactUsd(pool.topPool.reserveUsd) : 'NA';
+    const memoPayload = `SolClear|v2|${tokenMeta.symbol}|${mint.slice(0, 8)}|Score:${verdict.score}/100|${mintFlag}|Pool:${poolStr}|CoinGecko`;
+    const memoBytes = new TextEncoder().encode(memoPayload);
+
+    const connection = new Connection(state.settings.rpcUrl || DEFAULT_RPC_URL, 'confirmed');
+    const { blockhash } = await connection.getLatestBlockhash('confirmed');
+    const memoIx = new TransactionInstruction({
+      keys: [{ pubkey: payer, isSigner: true, isWritable: true }],
+      programId: SOLANA_MEMO_PROGRAM_ID,
+      data: memoBytes,
+    });
+    const tx = new Transaction({ recentBlockhash: blockhash, feePayer: payer }).add(memoIx);
+    const signed = await provider.signAndSendTransaction(tx);
+    const sig = typeof signed === 'string' ? signed : signed?.signature || '';
+    if (statusEl && sig) {
+      statusEl.style.display = 'block';
+      statusEl.innerHTML = `Stamped on Solana Mainnet via ${esc(name)}: <a href="https://solscan.io/tx/${esc(sig)}" target="_blank" rel="noopener" style="text-decoration:underline;">View Proof Tx ↗</a>`;
+    }
+    showToast(`Safety proof stamped on Solana Mainnet via ${name}!`);
+  } catch (err) {
+    showToast(`Memo proof cancelled or failed: ${err.message}`);
   }
 }
 
@@ -724,6 +837,27 @@ async function bootstrap() {
   if (initialTab === 'wallet' || initialTab === 'pay') {
     switchTab(initialTab);
   }
+
+  // Non-blocking load of live trending long-tail Solana tokens from CoinGecko Onchain (GeckoTerminal)
+  fetchTrendingLongTailPools().then((items) => {
+    const row = document.getElementById('trendingLongTailRow');
+    const wrap = document.getElementById('trendingLongTailPills');
+    if (!row || !wrap || !items.length) return;
+    wrap.innerHTML = items
+      .map(
+        (it) =>
+          `<button type="button" class="lt-pill" data-mint="${esc(it.mint)}" title="${esc(it.pair)} · Pool ${formatCompactUsd(it.reserveUsd)}">${esc(it.symbol)} · ${formatCompactUsd(it.reserveUsd)} pool</button>`
+      )
+      .join('');
+    wrap.querySelectorAll('.lt-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const input = document.getElementById('mintSearchInput');
+        if (input) input.value = btn.dataset.mint;
+        runTokenCheck(btn.dataset.mint);
+      });
+    });
+    row.style.display = 'flex';
+  });
 }
 
 bootstrap();

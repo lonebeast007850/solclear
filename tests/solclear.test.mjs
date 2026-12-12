@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fetchSolanaMarkets } from '../src/core/coingecko.js';
+import {
+  fetchSolanaMarkets,
+  fetchSolanaOnchainPool,
+  fetchTrendingLongTailPools,
+} from '../src/core/coingecko.js';
 import {
   deriveAssociatedTokenAddress,
   fetchWalletBalancesOnchain,
@@ -12,6 +16,7 @@ import {
   buildSolanaPayRequest,
   buildWalletDigest,
   computeSevenDayBacktest,
+  estimateExitCashReality,
   extractMintFromUrl,
   scoreTokenClarity,
 } from '../src/core/solclearEngine.js';
@@ -150,4 +155,47 @@ test('LIVE integration: CoinGecko API + Solana Mainnet RPC return live JUP mint 
   assert.equal(jupOnchain.mintAuthority, null);
   assert.equal(jupOnchain.freezeAuthority, null);
   assert.ok(wallet.balances[0].amount > 0, 'Demo wallet live SOL balance must be > 0');
+});
+
+test('estimateExitCashReality and scoreTokenClarity flag illiquid pools, honeypots, and brand-new long-tail pools', () => {
+  const safeExit = estimateExitCashReality(500, 1_500_000);
+  assert.equal(safeExit.level, 'safe');
+  assert.ok(safeExit.slippagePct < 0.5);
+
+  const trapExit = estimateExitCashReality(500, 6_000);
+  assert.equal(trapExit.level, 'danger');
+  assert.ok(trapExit.slippagePct > 10);
+
+  const honeypot = scoreTokenClarity({
+    tokenMeta: { symbol: 'HONEY', name: 'Trap Token' },
+    market: null,
+    onchain: { exists: true, mintAuthority: null, freezeAuthority: null, program: 'SPL Token' },
+    pool: {
+      priceUsd: 0.004,
+      fdvUsd: 180_000,
+      volume24hUsd: 12_000,
+      change24hPct: 45,
+      topPool: {
+        dex: 'pumpswap',
+        reserveUsd: 8_500,
+        buys24h: 120,
+        sells24h: 0,
+        ageHours: 6,
+      },
+    },
+  });
+  assert.equal(honeypot.level, 'danger');
+  assert.ok(honeypot.checks.some((c) => c.label === 'Two-Way Sell Check' && c.status === 'fail'));
+  assert.ok(honeypot.checks.some((c) => c.label === 'DEX Exit Liquidity' && c.status === 'fail'));
+  assert.ok(honeypot.checks.some((c) => c.label === 'Pool Age' && c.status === 'warn'));
+});
+
+test('LIVE integration: CoinGecko Onchain (GeckoTerminal v2) returns live JUP pool liquidity & trending long-tail tokens', async () => {
+  const [jupPool, trending] = await Promise.all([
+    fetchSolanaOnchainPool('JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'),
+    fetchTrendingLongTailPools(),
+  ]);
+  assert.ok(jupPool && jupPool.priceUsd > 0, 'Live GeckoTerminal JUP price must be > 0');
+  assert.ok(jupPool.topPool && jupPool.topPool.reserveUsd > 100_000, 'Live JUP pool reserve must be > $100K');
+  assert.ok(Array.isArray(trending) && trending.length > 0, 'Trending long-tail Solana pools must be non-empty');
 });

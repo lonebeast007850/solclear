@@ -12,6 +12,31 @@ export function computeSevenDayBacktest(sparkline7d, investedUsd = 100) {
   return { investedUsd, endUsd, diffUsd, pct };
 }
 
+/**
+ * Plain-English real exit-cash reality check using live CoinGecko Onchain DEX pool reserves.
+ * Estimates constant-product AMM slippage when selling tradeUsd into the deepest pool.
+ */
+export function estimateExitCashReality(tradeUsd = 500, poolReserveUsd = 0) {
+  const amt = Number(tradeUsd || 0);
+  const reserve = Number(poolReserveUsd || 0);
+  if (!Number.isFinite(amt) || amt <= 0 || !Number.isFinite(reserve) || reserve <= 0) {
+    return null;
+  }
+  const halfDepth = reserve / 2;
+  const impactRatio = amt / (halfDepth + amt);
+  const slippagePct = Math.min(99.5, impactRatio * 100);
+  const estimatedOutUsd = Math.max(0, amt * (1 - slippagePct / 100));
+  const lossUsd = Math.max(0, amt - estimatedOutUsd);
+  const level = slippagePct < 1.5 ? 'safe' : slippagePct < 6 ? 'caution' : 'danger';
+  const summary =
+    level === 'safe'
+      ? `Safe exit: selling $${amt.toLocaleString('en-US')} into the top pool moves price by ~${slippagePct.toFixed(2)}% (~$${estimatedOutUsd.toFixed(2)} cash out).`
+      : level === 'caution'
+        ? `Noticeable slippage: selling $${amt.toLocaleString('en-US')} loses ~${slippagePct.toFixed(1)}% (~$${lossUsd.toFixed(2)}) in thin pool depth.`
+        : `Illiquid exit trap: selling $${amt.toLocaleString('en-US')} would lose ~${slippagePct.toFixed(1)}% (~$${lossUsd.toFixed(0)}) because the pool only holds ${formatCompactUsd(reserve)}!`;
+  return { tradeUsd: amt, poolReserveUsd: reserve, estimatedOutUsd, lossUsd, slippagePct, level, summary };
+}
+
 export function buildShareableAppUrl(baseUrl, params) {
   const u = new URL(baseUrl);
   u.search = '';
@@ -42,10 +67,10 @@ export function formatCompactUsd(val) {
 }
 
 /**
- * Turns live Solana onchain authority flags + CoinGecko market metrics into a
- * plain-English consumer verdict (0-100 Clarity Score) anyone new to crypto can understand.
+ * Turns live Solana onchain authority flags + CoinGecko market metrics + CoinGecko Onchain
+ * (GeckoTerminal) DEX pool liquidity into a plain-English 0-100 Clarity Score.
  */
-export function scoreTokenClarity({ tokenMeta, market, onchain }) {
+export function scoreTokenClarity({ tokenMeta, market, onchain, pool = null }) {
   let score = 100;
   const bullets = [];
   const checks = [];
@@ -68,6 +93,12 @@ export function scoreTokenClarity({ tokenMeta, market, onchain }) {
 
   const isRegulatedStable = Boolean(tokenMeta?.isRegulatedStable);
   const isNative = Boolean(onchain.isNativeSol);
+  const topPool = pool?.topPool || null;
+  const effectivePrice = market?.priceUsd || pool?.priceUsd || 0;
+  const effectiveMcap = market?.marketCapUsd || pool?.marketCapUsd || pool?.fdvUsd || 0;
+  const effectiveVol = market?.volume24hUsd || pool?.volume24hUsd || topPool?.volume24hUsd || 0;
+  const effectiveChange24h =
+    typeof market?.change24hPct === 'number' ? market.change24hPct : pool?.change24hPct || 0;
 
   // 1. Mint Authority Check (Can someone print unlimited new tokens?)
   if (isNative) {
@@ -109,29 +140,30 @@ export function scoreTokenClarity({ tokenMeta, market, onchain }) {
     bullets.push('Danger: Freeze Authority is active — the creator can block holders from selling or transferring.');
   }
 
-  // 3. CoinGecko Market Cap & Liquidity Check
-  if (!market || !market.priceUsd) {
+  // 3. CoinGecko Market Cap & Liquidity Check (works for BOTH core CoinGecko v3 & Long-Tail GeckoTerminal!)
+  if (!effectivePrice) {
     score -= 30;
     checks.push({ label: 'CoinGecko Market Listing', status: 'warn', detail: 'Not actively priced on CoinGecko' });
     bullets.push('Not tracked with active market data on CoinGecko — likely brand-new, very illiquid, or unverified.');
   } else {
-    const mcap = market.marketCapUsd || 0;
-    const vol = market.volume24hUsd || 0;
-    const abs24h = Math.abs(market.change24hPct || 0);
+    const mcap = effectiveMcap;
+    const vol = effectiveVol;
+    const abs24h = Math.abs(effectiveChange24h);
+    const sourceLabel = market?.priceUsd ? 'CoinGecko' : 'CoinGecko Onchain';
 
     if (mcap >= 100_000_000) {
-      checks.push({ label: 'Market Size (CoinGecko)', status: 'pass', detail: `${formatCompactUsd(mcap)} market cap` });
+      checks.push({ label: `Market Size (${sourceLabel})`, status: 'pass', detail: `${formatCompactUsd(mcap)} market cap` });
     } else if (mcap >= 10_000_000) {
       score -= 8;
-      checks.push({ label: 'Market Size (CoinGecko)', status: 'warn', detail: `${formatCompactUsd(mcap)} mid-cap` });
+      checks.push({ label: `Market Size (${sourceLabel})`, status: 'warn', detail: `${formatCompactUsd(mcap)} mid-cap` });
       bullets.push(`Mid-size market cap (${formatCompactUsd(mcap)}) — prices can swing noticeably on large orders.`);
     } else if (mcap > 0) {
       score -= 18;
-      checks.push({ label: 'Market Size (CoinGecko)', status: 'warn', detail: `${formatCompactUsd(mcap)} small-cap` });
-      bullets.push(`Small market cap (${formatCompactUsd(mcap)}) — higher risk of sharp price swings.`);
+      checks.push({ label: `Market Size (${sourceLabel})`, status: 'warn', detail: `${formatCompactUsd(mcap)} small-cap / long-tail` });
+      bullets.push(`Small-cap long-tail token (${formatCompactUsd(mcap)}) — expect steep volatility.`);
     } else {
       score -= 12;
-      checks.push({ label: 'Market Size (CoinGecko)', status: 'warn', detail: 'Unverified market cap' });
+      checks.push({ label: `Market Size (${sourceLabel})`, status: 'warn', detail: 'Unverified market cap' });
     }
 
     if (vol >= 1_000_000) {
@@ -148,10 +180,68 @@ export function scoreTokenClarity({ tokenMeta, market, onchain }) {
 
     if (abs24h >= 12) {
       score -= 10;
-      bullets.push(`Moving fast today (${market.change24hPct >= 0 ? '+' : ''}${market.change24hPct.toFixed(1)}% in 24h) — treat as high-volatility.`);
-    } else if (typeof market.athChangePct === 'number' && market.athChangePct <= -75 && !isRegulatedStable) {
+      bullets.push(`Moving fast today (${effectiveChange24h >= 0 ? '+' : ''}${effectiveChange24h.toFixed(1)}% in 24h) — treat as high-volatility.`);
+    } else if (typeof market?.athChangePct === 'number' && market.athChangePct <= -75 && !isRegulatedStable) {
       score -= 5;
       bullets.push(`Currently ${Math.abs(market.athChangePct).toFixed(0)}% below its all-time high — only spend what you can comfortably hold.`);
+    }
+  }
+
+  // 4. Live DEX Pool Liquidity, Pool Age & Honeypot Buy/Sell Check (CoinGecko Onchain / GeckoTerminal)
+  if (topPool) {
+    const reserve = topPool.reserveUsd || 0;
+    const dexLabel = topPool.dex ? ` on ${topPool.dex}` : '';
+    if (reserve >= 250_000) {
+      checks.push({
+        label: 'DEX Exit Liquidity',
+        status: 'pass',
+        detail: `${formatCompactUsd(reserve)} in top pool${dexLabel}`,
+      });
+    } else if (reserve >= 25_000) {
+      score -= 8;
+      checks.push({
+        label: 'DEX Exit Liquidity',
+        status: 'warn',
+        detail: `${formatCompactUsd(reserve)} thin pool${dexLabel}`,
+      });
+      bullets.push(`Top DEX pool holds ${formatCompactUsd(reserve)} — keep order sizes small to avoid heavy exit slippage.`);
+    } else {
+      score -= 22;
+      checks.push({
+        label: 'DEX Exit Liquidity',
+        status: 'fail',
+        detail: `${formatCompactUsd(reserve)} illiquid pool — high exit risk`,
+      });
+      bullets.push(`Danger: top DEX pool only holds ${formatCompactUsd(reserve)} — cashing out could crash your exit price.`);
+    }
+
+    const buys = topPool.buys24h || 0;
+    const sells = topPool.sells24h || 0;
+    if (buys >= 20 && (sells === 0 || sells / buys < 0.05)) {
+      score -= 25;
+      checks.push({
+        label: 'Two-Way Sell Check',
+        status: 'fail',
+        detail: `${buys} buys vs ${sells} sells (24h) — possible sell trap`,
+      });
+      bullets.push(`Honeypot warning: ${buys} buys but only ${sells} sells in 24h — holders may be unable to sell.`);
+    } else if (buys + sells > 0) {
+      checks.push({
+        label: 'Two-Way Sell Check',
+        status: 'pass',
+        detail: `${buys.toLocaleString('en-US')} buys · ${sells.toLocaleString('en-US')} sells (24h)`,
+      });
+    }
+
+    if (typeof topPool.ageHours === 'number' && topPool.ageHours < 48 && !isNative && !isRegulatedStable) {
+      score -= 10;
+      const ageTxt = topPool.ageHours < 1 ? '<1h old' : `${Math.round(topPool.ageHours)}h old`;
+      checks.push({
+        label: 'Pool Age',
+        status: 'warn',
+        detail: `Brand-new pool (${ageTxt})`,
+      });
+      bullets.push(`Brand-new DEX pool (${ageTxt}) — most rug pulls happen in the first 48 hours.`);
     }
   }
 
@@ -163,10 +253,10 @@ export function scoreTokenClarity({ tokenMeta, market, onchain }) {
     level === 'safe'
       ? 'Clean onchain controls and healthy CoinGecko liquidity.'
       : level === 'caution'
-        ? 'Live token, but expect noticeable price swings or smaller liquidity.'
-        : 'Red flags detected in onchain permissions or market liquidity.';
+        ? 'Live token, but expect noticeable price swings or smaller pool liquidity.'
+        : 'Red flags detected in onchain permissions or DEX exit liquidity.';
 
-  return { score, level, badge, headline, bullets: bullets.slice(0, 4), checks };
+  return { score, level, badge, headline, bullets: bullets.slice(0, 5), checks };
 }
 
 /**

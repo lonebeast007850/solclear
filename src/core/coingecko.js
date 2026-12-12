@@ -178,3 +178,124 @@ export async function fetchCustomSolanaTokenMarket(mintAddress, config = {}, fet
     lastUpdated: new Date().toISOString(),
   });
 }
+
+const GECKO_TERMINAL_BASE = 'https://api.geckoterminal.com/api/v2';
+
+/**
+ * Fetches live CoinGecko Onchain (GeckoTerminal API v2) DEX pool liquidity, 24h buy/sell counts,
+ * pool age, and live price for ANY Solana mint — including brand-new long-tail Pump.fun / Raydium tokens.
+ */
+export async function fetchSolanaOnchainPool(mintAddress, fetchImpl = fetch) {
+  const mint = String(mintAddress || '').trim();
+  if (!mint) return null;
+  const cacheKey = `gt_pool:${mint}`;
+  const cached = getCached(cacheKey);
+  if (cached !== null) return cached;
+
+  try {
+    const url = `${GECKO_TERMINAL_BASE}/networks/solana/tokens/${encodeURIComponent(mint)}?include=top_pools`;
+    const res = await fetchImpl(url, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(9_000),
+    });
+    if (!res.ok) return setCached(cacheKey, null);
+    const json = await res.json();
+    const tokenAttrs = json?.data?.attributes || null;
+    if (!tokenAttrs) return setCached(cacheKey, null);
+
+    const pools = Array.isArray(json?.included)
+      ? json.included.filter((item) => item?.type === 'pool' && item?.attributes)
+      : [];
+    // Pick the deepest verified pool by reserve_in_usd
+    pools.sort(
+      (a, b) => Number(b.attributes?.reserve_in_usd || 0) - Number(a.attributes?.reserve_in_usd || 0)
+    );
+    const topPool = pools[0] || null;
+    const pAttrs = topPool?.attributes || null;
+    const dexId = topPool?.relationships?.dex?.data?.id || '';
+    const tx24 = pAttrs?.transactions?.h24 || {};
+    const createdAt = pAttrs?.pool_created_at || null;
+    const poolAgeHours = createdAt
+      ? Math.max(0, (Date.now() - new Date(createdAt).getTime()) / 3_600_000)
+      : null;
+
+    const normalized = {
+      source: 'CoinGecko Onchain (GeckoTerminal)',
+      mint,
+      name: tokenAttrs.name || '',
+      symbol: String(tokenAttrs.symbol || '').toUpperCase(),
+      image: tokenAttrs.image_url && tokenAttrs.image_url !== 'missing.png' ? tokenAttrs.image_url : '',
+      priceUsd: Number(tokenAttrs.price_usd || pAttrs?.base_token_price_usd || 0),
+      fdvUsd: Number(tokenAttrs.fdv_usd || 0),
+      marketCapUsd: Number(tokenAttrs.market_cap_usd || tokenAttrs.fdv_usd || 0),
+      volume24hUsd: Number(tokenAttrs.volume_usd?.h24 || pAttrs?.volume_usd?.h24 || 0),
+      totalReserveUsd: Number(tokenAttrs.total_reserve_in_usd || pAttrs?.reserve_in_usd || 0),
+      change24hPct: Number(pAttrs?.price_change_percentage?.h24 || 0),
+      topPool: pAttrs
+        ? {
+            address: pAttrs.address || '',
+            name: pAttrs.name || '',
+            dex: dexId.replace(/[-_]/g, ' '),
+            reserveUsd: Number(pAttrs.reserve_in_usd || 0),
+            volume24hUsd: Number(pAttrs.volume_usd?.h24 || 0),
+            createdAt,
+            ageHours: poolAgeHours,
+            buys24h: Number(tx24.buys || 0),
+            sells24h: Number(tx24.sells || 0),
+            buyers24h: Number(tx24.buyers || 0),
+            sellers24h: Number(tx24.sellers || 0),
+            poolUrl: pAttrs.address
+              ? `https://www.geckoterminal.com/solana/pools/${encodeURIComponent(pAttrs.address)}`
+              : '',
+          }
+        : null,
+    };
+    return setCached(cacheKey, normalized);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetches live trending long-tail Solana pools from CoinGecko Onchain (GeckoTerminal API v2)
+ * so everyday users and judges can 1-click audit brand-new long-tail Solana tokens live.
+ */
+export async function fetchTrendingLongTailPools(fetchImpl = fetch) {
+  const cacheKey = 'gt_trending_solana';
+  const cached = getCached(cacheKey);
+  if (cached) return cached;
+
+  const SKIP_MINTS = new Set(SOLANA_TOKENS.map((t) => t.mint));
+  try {
+    const url = `${GECKO_TERMINAL_BASE}/networks/solana/trending_pools?page=1`;
+    const res = await fetchImpl(url, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(9_000),
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    const out = [];
+    const seen = new Set();
+    for (const item of json?.data || []) {
+      const rawId = item?.relationships?.base_token?.data?.id || '';
+      const mint = rawId.startsWith('solana_') ? rawId.slice('solana_'.length) : '';
+      if (!mint || SKIP_MINTS.has(mint) || seen.has(mint)) continue;
+      seen.add(mint);
+      const attrs = item?.attributes || {};
+      const pair = String(attrs.name || '');
+      const symbol = pair.split('/')[0]?.trim() || mint.slice(0, 5);
+      out.push({
+        mint,
+        symbol: symbol.slice(0, 12),
+        pair,
+        reserveUsd: Number(attrs.reserve_in_usd || 0),
+        volume24hUsd: Number(attrs.volume_usd?.h24 || 0),
+        change24hPct: Number(attrs.price_change_percentage?.h24 || 0),
+      });
+      if (out.length >= 4) break;
+    }
+    return setCached(cacheKey, out);
+  } catch {
+    return [];
+  }
+}
